@@ -21,3 +21,5 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install pytest
       - run: python -m pytest -q tests/test_chunking_restoration.py
+      - run: python -m pip install numpy==1.26.4 faiss-cpu==1.8.0.post1 PyMuPDF pytesseract Pillow python-docx python-pptx openpyxl beautifulsoup4 ebooklib requests
+      - run: python -m pytest -q tests/test_incremental_indexing.py tests/test_recovery.py

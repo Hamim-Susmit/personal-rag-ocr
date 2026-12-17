@@ -26,6 +26,9 @@ class Indexer:
         self.vector_store = VectorStore(settings.index_dir, dim=settings.embedding_dim)
 
     def index_path(self, root_path: Path, progress_cb=None) -> dict[str, int]:
+        root_path = root_path.resolve(strict=True)
+        if not root_path.is_dir():
+            raise NotADirectoryError(root_path)
         files = [p for p in root_path.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES]
         current_paths = {str(p.resolve()) for p in files}
 
@@ -35,7 +38,7 @@ class Indexer:
         deleted = 0
 
         for row in self.metadata_store.list_documents():
-            if row["file_path"] not in current_paths:
+            if Path(row["file_path"]).is_relative_to(root_path) and row["file_path"] not in current_paths:
                 self.metadata_store.delete_document(row["doc_id"])
                 deleted += 1
                 logger.info("Removed deleted document from index: %s", row["file_path"])
@@ -51,13 +54,15 @@ class Indexer:
                 continue
 
             doc_id = str(uuid4()) if not existing else existing["doc_id"]
-            self.metadata_store.upsert_document(doc_id, resolved, file_path.name, file_hash)
-            self.metadata_store.delete_doc_chunks(doc_id)
-
             try:
                 pages = extract_file(file_path, doc_id, self.ocr, self.settings.ocr_min_chars_threshold)
                 chunks = dedupe_chunks(chunk_pages(pages, self.settings.chunk_size, self.settings.chunk_overlap))
-                self.metadata_store.insert_chunks(chunks)
+                if not chunks:
+                    raise ValueError("Extraction produced no searchable content")
+                with self.metadata_store.conn:
+                    self.metadata_store.upsert_document(doc_id, resolved, file_path.name, file_hash, commit=False)
+                    self.metadata_store.delete_doc_chunks(doc_id, commit=False)
+                    self.metadata_store.insert_chunks(chunks, commit=False)
                 reindexed += 1
                 logger.info("Indexed %s with %d chunks", file_path, len(chunks))
                 if progress_cb:
