@@ -6,6 +6,8 @@ from rag.core.models import Chunk, Page
 
 
 def chunk_pages(pages: list[Page], chunk_size: int, chunk_overlap: int) -> list[Chunk]:
+    if chunk_size <= 0 or not 0 <= chunk_overlap < chunk_size:
+        raise ValueError('Require positive chunk_size and 0 <= overlap < chunk_size')
     chunks: list[Chunk] = []
     step = max(1, chunk_size - chunk_overlap)
     for page in pages:
