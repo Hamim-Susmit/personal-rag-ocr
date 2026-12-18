@@ -108,3 +108,32 @@ def test_metrics():
     assert metrics["wer"] == metrics["recall"] == 1
     assert metrics["reciprocal_rank"] == 0.5
     assert 0 < metrics["ndcg"] < 1
+
+
+def test_office_and_mixed_pdf(settings):
+    from docx import Document
+    from openpyxl import Workbook
+    from pptx import Presentation
+
+    with closing(Library(settings)) as l:
+        d = settings.docs_dir
+        doc = Document()
+        doc.add_table(rows=1, cols=1).cell(0, 0).text = "Orchid"
+        doc.save(d / "sample.docx")
+        wb = Workbook()
+        wb.active["A1"] = "Orchid"
+        wb.save(d / "sample.xlsx")
+        pp = Presentation()
+        pp.slides.add_slide(pp.slide_layouts[0]).shapes.title.text = "Orchid"
+        pp.save(d / "sample.pptx")
+        (d / "sample.html").write_text("<p>Orchid</p>")
+        with fitz.open() as pdf:
+            page = pdf.new_page()
+            page.insert_text((30, 55), "Orchid " * 14)
+            img = page.get_pixmap().tobytes()
+            pdf.new_page().insert_image(fitz.Rect(0, 0, 595, 842), stream=img)
+            pdf.save(d / "mixed.pdf")
+        assert l.refresh()["reindexed"] == 5
+        hits = l.search("Orchid", "Keyword", k=10)[0]
+        assert len(hits) == 6
+        assert {c.locator for c in hits if c.file_name == "mixed.pdf"} == {"p.1", "p.2"}
