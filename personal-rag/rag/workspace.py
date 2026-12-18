@@ -5,7 +5,7 @@ from contextlib import closing
 from hashlib import sha256
 from time import perf_counter
 from pathlib import Path
-import json, re
+import json, re, os
 from rag.core.uploads import save_upload
 from rag.rag_pipeline.indexer import Indexer
 from rag.rag_pipeline.hybrid import bm25, tokenize, reciprocal_rank_fusion
@@ -201,12 +201,17 @@ class Library:
                 and saved
                 and saved[0] == "model" + self.s.embedding_model
             ):
-                vs = VectorStore(self.s.index_dir, self.s.embedding_dim)
-                matches = (
-                    vs.search(model.embed([q]), vs.index.ntotal)
-                    if vs.index.ntotal
-                    else []
-                )
+                if os.getenv("DOCMIND_PG"):
+                    from rag.postgres import search
+
+                    matches = search(self.s, model.embed([q])[0], corpus, k * 4)
+                else:
+                    vs = VectorStore(self.s.index_dir, self.s.embedding_dim)
+                    matches = (
+                        vs.search(model.embed([q]), vs.index.ntotal)
+                        if vs.index.ntotal
+                        else []
+                    )
                 semantic = [
                     key for key, score in matches if key in corpus and score >= 0.3
                 ][: k * 4]
@@ -222,9 +227,12 @@ class Library:
                 label = (
                     "Keyword (load the embedding model and reindex for semantic search)"
                 )
-        if mode == "Rerank" and ranked:
-            import os
+        if mode == "Graph":
+            from rag.intelligence import expand
 
+            ranked = expand(ranked, corpus, k)
+            label = "Graph · " + ("hybrid" if label == "Graph" else label)
+        if mode == "Rerank" and ranked:
             path = os.environ.get("RERANKER_DIR")
             if not path or not Path(path).is_dir():
                 raise ValueError("Set RERANKER_DIR to a local cross-encoder directory")
@@ -236,7 +244,9 @@ class Library:
             label = "Cross-encoder over " + label
         return self.store.get_chunks_by_ids(ranked[:k]), label
 
-    def ask(self, q, mode="Hybrid", docs=(), task="Answer"):
+    def ask(
+        self, q, mode="Hybrid", docs=(), task="Answer", *, cloud=False, on_text=None
+    ):
         start = perf_counter()
         chunks, label = self.search(q, mode, docs, self.s.top_k)
         if task != "Answer" and docs:
@@ -257,7 +267,16 @@ class Library:
                 self.s.ollama_model,
                 self.s.ollama_timeout_seconds,
             )
-            reply = generator.generate(build_prompt(task + " — " + q, chunks))
+            prompt = build_prompt(task + " — " + q, chunks)
+            if cloud:
+                from rag.rag_pipeline.generator import cloud_answer
+
+                reply = cloud_answer(prompt)
+                label += " · OpenAI"
+            elif on_text:
+                reply = generator.stream(prompt, on_text)
+            else:
+                reply = generator.generate(prompt)
             cites = [int(i) for i in re.findall(r"\[(\d+)\]", reply)]
             if cites and all(1 <= i <= len(chunks) for i in cites):
                 answer = reply

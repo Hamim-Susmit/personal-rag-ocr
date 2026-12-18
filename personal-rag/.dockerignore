@@ -8,3 +8,6 @@ data
 .env*
 .streamlit
 *.db*
+
+*.json
+*.pem

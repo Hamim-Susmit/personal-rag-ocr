@@ -93,7 +93,7 @@ def test_ui(settings, monkeypatch):
         lib.refresh()
     ui = AppTest.from_file(str(Path("app/ui.py").resolve()), default_timeout=20).run()
     assert not ui.exception
-    for page in ["Search & chat", "Connections", "Activity"]:
+    for page in ["Search & chat", "Connections", "Activity", "Intelligence"]:
         ui.sidebar.radio[0].set_value(page).run()
         assert not ui.exception
 

@@ -35,7 +35,7 @@ Use a bearer token from DOCMIND_USERS with the interactive docs at http://127.0.
 
 Run `python -m pytest -q` from personal-rag. Tests generate synthetic fixtures, use real Tesseract and mock model answers. Use only trusted files. Upload limits and extension checks do not sandbox parsers. Data, annotations, chat excerpts and indexes are plaintext. Use encrypted storage. Stop services before backing up or restoring the entire data directory. Removing an unchanged app upload deletes its source and clears all chat history for that library. Manually removed files require a refresh and separate history clearing.
 
-This is a local application. Google sync and sign-in, cloud AI, learned classification, handwriting models, advanced form extraction, graph retrieval, PostgreSQL, production access controls and managed deployment remain outside this build.
+See [advanced configuration](personal-rag/ADVANCED.md) for Google authentication, one-way imports, TrOCR, local learning, graph search, cloud answers and pgvector. This remains a local application.
 
 ## Evaluation and optional models
 

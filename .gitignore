@@ -12,6 +12,9 @@ personal-rag/data/raw_docs/*
 !personal-rag/data/raw_docs/.gitkeep
 personal-rag/**/__pycache__/
 .env
+*client_secret*.json
+*token*.json
+*.pem
 docker-compose.override.yml
 personal-rag/data/metadata.db
 *.db
