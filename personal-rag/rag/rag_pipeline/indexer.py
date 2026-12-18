@@ -77,11 +77,15 @@ class Indexer:
         return {"total": len(files), "skipped": skipped, "reindexed": reindexed, "failed": failed, "deleted": deleted}
 
     def _rebuild_vector_index(self) -> None:
+        import os
         rows = self.metadata_store.all_chunks()
         chunk_ids = [row["chunk_id"] for row in rows]
         texts = [row["text"] for row in rows]
         embeddings = self.embedder.embed(texts)
         self.vector_store.rebuild(embeddings, chunk_ids)
+        if os.getenv("DOCMIND_PG"):
+            from rag.postgres import replace
+            replace(self.settings,chunk_ids,embeddings)
 
     def close(self) -> None:
         self.metadata_store.close()

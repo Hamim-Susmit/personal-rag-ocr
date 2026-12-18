@@ -30,6 +30,19 @@ def extract_pdf(
                 if ocr_text:
                     text = ocr_text
                     used_ocr = True
+            fields = {
+                widget.field_name: str(widget.field_value)
+                for widget in page.widgets()
+                if widget.field_name
+            }
+            if fields:
+                text += "\n" + "\n".join(f"{k}: {v}" for k, v in fields.items())
+            if native_text and hasattr(page, "find_tables"):
+                for table in page.find_tables().tables:
+                    text += "\n" + "\n".join(
+                        " | ".join(cell or "" for cell in row)
+                        for row in table.extract()
+                    )
             pages.append(
                 Page(
                     doc_id=doc_id,
@@ -41,6 +54,7 @@ def extract_pdf(
                     extra_metadata={
                         "type": "pdf",
                         "ocr_used": used_ocr,
+                        "fields": fields,
                         "confidence": ocr.confidence if used_ocr else None,
                     },
                 )

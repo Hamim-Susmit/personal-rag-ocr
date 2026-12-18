@@ -1,3 +1,4 @@
+import os
 from contextlib import closing
 from collections import Counter
 from itertools import combinations
@@ -8,9 +9,26 @@ from rag.core.uploads import ALLOWED
 from rag.workspace import Library, describe, EMAIL
 
 st.set_page_config(page_title="DocMind · Personal library", layout="wide")
+owner = os.getenv("DOCMIND_GOOGLE_OWNER", "").strip().casefold()
+if os.getenv("DOCMIND_REQUIRE_LOGIN") == "1" and not owner:
+    st.error("Google owner configuration required")
+    st.stop()
+if owner:
+    if not st.user.get("is_logged_in", False):
+        if st.button("Sign in with Google"):
+            st.login()
+        st.stop()
+    if st.sidebar.button("Sign out"):
+        st.logout()
+    if (
+        st.user.get("email_verified") is not True
+        or st.user.get("email", "").casefold() != owner
+    ):
+        st.error("This Google account is not authorized.")
+        st.stop()
 st.sidebar.title("DocMind")
 view = st.sidebar.radio(
-    "Workspace", ["Library", "Search & chat", "Connections", "Activity"]
+    "Workspace", ["Library", "Search & chat", "Connections", "Activity", "Intelligence"]
 )
 st.sidebar.caption("Single-user workspace · Local storage")
 s = get_settings()
@@ -29,6 +47,45 @@ def render(lib):
         return docs[i]["file_name"]
 
     st.title(view)
+    if view == "Intelligence":
+        from rag.intelligence import classify, clusters, transcribe
+
+        st.caption(
+            "Assign folders in Library to train a local category predictor. Use at least two distinct folders."
+        )
+        texts = {i: " ".join(r["text"] for r in lib.preview(i)) for i in docs}
+        examples = [(d["folder"], texts[i]) for i, d in docs.items() if d["folder"]]
+        if len(texts) >= 2:
+            n = st.slider("Topic groups", 1, len(texts), 2)
+            if st.button("Analyze collection"):
+                groups = clusters(list(texts.values()), n)
+                st.dataframe(
+                    [
+                        {
+                            "File": name(i),
+                            "Topic": g,
+                            "Folder or prediction": docs[i]["folder"]
+                            or classify(examples, texts[i])
+                            or "Unclassified",
+                        }
+                        for i, g in zip(docs, groups)
+                    ]
+                )
+        st.subheader("Handwriting")
+        image = st.file_uploader("One cropped line", type=["png", "jpg", "jpeg"])
+        if image and st.button("Transcribe locally"):
+            from PIL import Image
+
+            with Image.open(image) as img:
+                st.session_state.transcript = transcribe(img, os.getenv("TROCR_DIR"))
+        if "transcript" in st.session_state:
+            line = st.text_area("Review transcription", st.session_state.transcript)
+            if st.button("Index reviewed text"):
+                lib.upload("transcript.txt", line.encode())
+                lib.refresh()
+                del st.session_state.transcript
+                st.rerun()
+        return
     if view == "Library":
         with st.form("ingest", clear_on_submit=True):
             files = st.file_uploader(
@@ -108,7 +165,15 @@ def render(lib):
             "SELECT original FROM edits WHERE chunk_id=?", (r["chunk_id"],)
         ).fetchone()
         if old:
-            st.code(old[0], language=None)
+            with st.expander("Previous passage versions"):
+                for version in lib.db.execute(
+                    "SELECT created,body FROM revisions WHERE chunk_id=? ORDER BY rowid DESC",
+                    (r["chunk_id"],),
+                ):
+                    st.caption(version[0] + " UTC")
+                    st.code(version[1], language=None)
+                st.caption("Original extraction")
+                st.code(old[0], language=None)
         value = st.text_area(
             "Indexed text",
             r["text"],
@@ -134,7 +199,9 @@ def render(lib):
             format_func=name,
             max_selections=3,
         )
-        mode = st.radio("Retrieval", ["Hybrid", "Semantic", "Keyword", "Rerank"])
+        mode = st.radio(
+            "Retrieval", ["Hybrid", "Semantic", "Keyword", "Rerank", "Graph"]
+        )
         task = st.selectbox(
             "Task",
             [
@@ -154,13 +221,31 @@ def render(lib):
             for c in hits:
                 st.text(c.file_name + " · " + c.locator)
                 st.code(c.text, language=None)
-        if st.button("Ask Ollama", type="primary"):
+        cloud = False
+        if os.getenv("OPENAI_API_KEY") and os.getenv("DOCMIND_OPENAI_MODEL"):
+            cloud = st.checkbox(
+                "Send the question, filenames and supporting text to OpenAI for this request. API charges may apply.",
+                key="cloud" + str(st.session_state.get("turn", 0)),
+            )
+        if st.button("Ask OpenAI" if cloud else "Ask Ollama", type="primary"):
             if task == "Answer" and not q.strip():
                 st.warning("Enter a question.")
             elif task != "Answer" and not scope:
                 st.warning("Select documents for this task.")
             else:
-                result = lib.ask(q or task, mode, scope, task)
+                placeholder = st.empty()
+                st.session_state.turn = st.session_state.get("turn", 0) + 1
+                try:
+                    result = lib.ask(
+                        q or task,
+                        mode,
+                        scope,
+                        task,
+                        cloud=cloud,
+                        on_text=lambda t: placeholder.text("Unverified draft · " + t),
+                    )
+                finally:
+                    placeholder.empty()
                 st.caption(result["mode"])
         if st.button("Clear conversations"):
             with lib.db:
