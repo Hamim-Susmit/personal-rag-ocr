@@ -1,99 +1,219 @@
-from __future__ import annotations
-
-from pathlib import Path
+from contextlib import closing
+from collections import Counter
+from itertools import combinations
+import json
 import streamlit as st
-
 from rag.core.config import get_settings
-from rag.core.uploads import save_upload, ALLOWED
-from rag.embeddings.embedder import Embedder
-from rag.rag_pipeline.generator import OllamaGenerator
-from rag.rag_pipeline.indexer import Indexer
-from rag.rag_pipeline.prompt import build_prompt
-from rag.rag_pipeline.retriever import Retriever
-from rag.store.metadata_store import MetadataStore
-from rag.store.vector_store import VectorStore
+from rag.core.uploads import ALLOWED
+from rag.workspace import Library, describe, EMAIL
+
+st.set_page_config(page_title="DocMind · Personal library", layout="wide")
+st.sidebar.title("DocMind")
+view = st.sidebar.radio(
+    "Workspace", ["Library", "Search & chat", "Connections", "Activity"]
+)
+st.sidebar.caption("Single-user workspace · Local storage")
+s = get_settings()
 
 
-st.set_page_config(page_title="Personal RAG OCR", layout="wide")
-settings = get_settings()
+def show_sources(sources):
+    for item in sources:
+        st.text(f"[{item['number']}] {item['file']} · {item['locator']}")
+        st.code(item["text"], language=None)
 
-st.title("Personal Document RAG (OCR-First)")
-library_tab, index_tab, chat_tab = st.tabs(["Library", "Index", "Chat"])
 
-with library_tab:
-    st.caption("Local single-user storage. Refresh the index after uploading.")
-    uploads = st.file_uploader("Add documents", type=sorted(s[1:] for s in ALLOWED), accept_multiple_files=True)
-    if st.button("Save uploads"):
-        for upload in uploads:
-            try:
-                save_upload(settings.docs_dir, upload.name, upload.getvalue())
-                st.success(f"Saved {upload.name}")
-            except (ValueError, OSError) as exc:
-                st.error(str(exc))
-    store = MetadataStore(settings.sqlite_path)
-    try:
-        rows = store.conn.execute("SELECT file_name, updated_at FROM documents ORDER BY updated_at DESC").fetchall()
-    finally:
-        store.close()
-    st.dataframe([dict(row) for row in rows])
+def render(lib):
+    docs = {d["doc_id"]: d for d in lib.catalog()}
 
-with index_tab:
-    st.subheader("Build / refresh index")
-    path_str = st.text_input("Document folder", str(settings.docs_dir))
-    status = st.empty()
-    progress = st.progress(0)
-    if st.button("Index"):
-        root = Path(path_str)
-        if not root.exists() or not root.is_dir():
-            st.error("Document folder does not exist or is not a directory.")
-        else:
-            idx = Indexer(settings)
+    def name(i):
+        return docs[i]["file_name"]
 
-            def on_progress(current: int, total: int, msg: str) -> None:
-                progress.progress(current / max(total, 1))
-                status.info(msg)
-
-            summary = idx.index_path(root, progress_cb=on_progress)
-            idx.close()
-            st.success(
-                "Done. "
-                f"Total={summary['total']} Reindexed={summary['reindexed']} Skipped={summary['skipped']} "
-                f"Deleted={summary['deleted']} Failed={summary['failed']}"
+    st.title(view)
+    if view == "Library":
+        with st.form("ingest", clear_on_submit=True):
+            files = st.file_uploader(
+                "Add trusted files · 25 MiB each",
+                type=sorted(x[1:] for x in ALLOWED),
+                accept_multiple_files=True,
             )
-
-with chat_tab:
-    st.subheader("Ask questions")
-    question = st.text_area("Question")
-    mode = st.radio("Retrieval mode", ["Hybrid", "Semantic"], horizontal=True)
-    if st.button("Ask"):
-        if not question.strip():
-            st.warning("Please enter a question.")
-        else:
-            embedder = Embedder(settings.embedding_model, dim=settings.embedding_dim)
-            metadata_store = MetadataStore(settings.sqlite_path)
-            vector_store = VectorStore(settings.index_dir, dim=settings.embedding_dim)
-            retriever = Retriever(embedder, vector_store, metadata_store)
-            chunks = (retriever.retrieve_hybrid(question, settings.top_k)
-                      if mode == "Hybrid" else retriever.retrieve(question, settings.top_k))
-            if not chunks:
-                answer = "I don’t have enough information in the indexed documents."
-            else:
-                prompt = build_prompt(question, chunks)
-                generator = OllamaGenerator(settings.ollama_base_url, settings.ollama_model, settings.ollama_timeout_seconds)
-                try:
-                    answer = generator.generate(prompt)
-                except RuntimeError as exc:
-                    answer = f"Error: {exc}"
-            st.markdown(answer)
-            st.markdown("### Sources")
-            if not chunks:
-                st.write("- None")
-            else:
+            if st.form_submit_button("Save and refresh index", type="primary"):
                 seen = set()
-                for chunk in chunks:
-                    key = (chunk.file_name, chunk.locator)
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    st.write(f"- [{chunks.index(chunk) + 1}] {chunk.file_name} ({chunk.locator})")
-            metadata_store.close()
+                for f in files:
+                    data = f.getvalue()
+                    try:
+                        if data in seen:
+                            raise ValueError("Duplicate in batch")
+                        lib.upload(f.name, data)
+                        seen.add(data)
+                    except (OSError, ValueError) as e:
+                        st.warning(str(e))
+                st.session_state.report = lib.refresh()
+                st.rerun()
+        if "report" in st.session_state:
+            st.json(st.session_state.report, expanded=False)
+        term = st.text_input("Filter by filename, folder, tag or note").casefold()
+        star = st.checkbox("Bookmarks only")
+        ids = [
+            i
+            for i, d in docs.items()
+            if (not star or d["star"])
+            and term
+            in " ".join(
+                d[k] or "" for k in ("file_name", "folder", "tags", "note")
+            ).casefold()
+        ]
+        if not ids:
+            st.info("No matching documents. Add a file or refresh the index.")
+            return
+        doc = st.selectbox("Document", ids, format_func=name)
+        d = docs[doc]
+        rows = lib.preview(doc)
+        content = "\n".join(r["text"] for r in rows)
+        st.caption(f"{len(rows)} passages · Indexed {d['updated_at']} UTC")
+        with st.expander("Organize and annotate"):
+            with st.form(doc):
+                fields = [
+                    st.text_input(k.title(), d[k] or "")
+                    for k in ("folder", "tags", "note")
+                ]
+                favorite = st.checkbox("Bookmark", bool(d["star"]))
+                if st.form_submit_button("Save details"):
+                    lib.organize(doc, *fields, favorite)
+                    st.rerun()
+        with st.expander("Suggested category, keywords, contacts and tasks"):
+            st.json(describe(content))
+        st.download_button(
+            "Export text with email addresses masked",
+            EMAIL.sub("[email]", content),
+            "masked.txt",
+        )
+        i = st.selectbox(
+            "Preview passage",
+            range(len(rows)),
+            format_func=lambda j: f"{j + 1} · {rows[j]['locator']}",
+            key=doc + "page",
+        )
+        r = rows[i]
+        st.json(json.loads(r["metadata_json"]), expanded=False)
+        old = lib.db.execute(
+            "SELECT original FROM edits WHERE chunk_id=?", (r["chunk_id"],)
+        ).fetchone()
+        if old:
+            st.code(old[0], language=None)
+        value = st.text_area(
+            "Indexed text",
+            r["text"],
+            height=220,
+            key=r["chunk_id"] + str(hash(r["text"])),
+        )
+        st.caption(
+            "Corrections update this passage only. Corrections and deletion clear saved chats."
+        )
+        if st.button("Save correction", disabled=value == r["text"]):
+            lib.correct(r["chunk_id"], value)
+            st.rerun()
+        if st.checkbox(
+            "Permanently delete this upload and clear chat history", key="delete" + doc
+        ):
+            if st.button("Confirm deletion"):
+                lib.remove(doc)
+                st.rerun()
+    elif view == "Search & chat":
+        scope = st.multiselect(
+            "Limit to documents (empty searches all)",
+            list(docs),
+            format_func=name,
+            max_selections=3,
+        )
+        mode = st.radio("Retrieval", ["Hybrid", "Semantic", "Keyword"])
+        task = st.selectbox(
+            "Task",
+            [
+                "Answer",
+                "Summarize",
+                "Compare and flag contradictions",
+                "Extract deadlines and actions",
+                "Translate",
+                "Generate study questions",
+                "Extract structured fields",
+            ],
+        )
+        q = st.text_input("Question or instructions")
+        if st.button("Find passages") and q.strip():
+            hits, label = lib.search(q, mode, scope)
+            st.caption(f"{label} · {len(hits)} matches")
+            for c in hits:
+                st.text(c.file_name + " · " + c.locator)
+                st.code(c.text, language=None)
+        if st.button("Ask Ollama", type="primary"):
+            if task == "Answer" and not q.strip():
+                st.warning("Enter a question.")
+            elif task != "Answer" and not scope:
+                st.warning("Select documents for this task.")
+            else:
+                result = lib.ask(q or task, mode, scope, task)
+                st.caption(result["mode"])
+        if st.button("Clear conversations"):
+            with lib.db:
+                lib.db.execute("DELETE FROM history")
+        for row in lib.db.execute("SELECT * FROM history ORDER BY id DESC LIMIT 20"):
+            with st.container(border=True):
+                st.text(row["question"])
+                st.text(row["answer"])
+                st.caption(f"{row['created']} UTC · {row['elapsed']} s")
+                with st.expander("Evidence"):
+                    show_sources(json.loads(row["sources"]))
+    elif view == "Connections":
+        details = {
+            i: describe("\n".join(r["text"] for r in lib.preview(i))) for i in docs
+        }
+        st.subheader("Timeline")
+        st.dataframe(
+            [
+                {"Date": day, "File": name(i)}
+                for day, i in sorted(
+                    (day, i) for i, d in details.items() for day in d["dates"]
+                )
+            ]
+        )
+        st.subheader("Shared contacts and keywords")
+        for a, b in combinations(docs, 2):
+            shared = set(details[a]["contacts"] + details[a]["keywords"]) & set(
+                details[b]["contacts"] + details[b]["keywords"]
+            )
+            if shared:
+                st.text(f"{name(a)} ↔ {name(b)} · {', '.join(sorted(shared))}")
+    else:
+        count, latency = lib.db.execute(
+            "SELECT count(*),avg(elapsed) FROM history"
+        ).fetchone()
+        for col, key, val in zip(
+            st.columns(4),
+            ["Documents", "Passages", "Saved answers", "Mean seconds"],
+            [
+                len(docs),
+                sum(d["chunks"] for d in docs.values()),
+                count,
+                round(latency or 0, 2),
+            ],
+        ):
+            col.metric(key, val)
+        if docs:
+            st.bar_chart(
+                dict(Counter(d["file_name"].split(".")[-1] for d in docs.values()))
+            )
+        st.dataframe(
+            [
+                dict(r)
+                for r in lib.db.execute(
+                    "SELECT * FROM events ORDER BY rowid DESC LIMIT 100"
+                )
+            ]
+        )
+
+
+with closing(Library(s)) as lib:
+    try:
+        render(lib)
+    except (ValueError, OSError, RuntimeError) as error:
+        st.error(str(error))

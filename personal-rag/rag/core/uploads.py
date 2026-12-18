@@ -4,7 +4,7 @@ from uuid import uuid4
 
 MAX_BYTES = 25 * 1024 * 1024
 ALLOWED = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".pptx",
-           ".xlsx", ".txt", ".md", ".html", ".htm", ".epub"}
+           ".xlsx", ".csv", ".txt", ".md", ".html", ".htm", ".epub"}
 
 
 def save_upload(root: Path, name: str, data: bytes) -> Path:

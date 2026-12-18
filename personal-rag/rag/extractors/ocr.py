@@ -15,6 +15,7 @@ class OCRProcessor:
     lang: str = "eng"
     threshold: int | None = 170
     max_dim: int = 2000
+    confidence: float | None = None
 
     def preprocess(self, image: Image.Image) -> Image.Image:
         image = ImageOps.exif_transpose(image)
@@ -31,7 +32,23 @@ class OCRProcessor:
     def image_to_text(self, image: Image.Image) -> str:
         try:
             processed = self.preprocess(image)
-            return pytesseract.image_to_string(processed, lang=self.lang).strip()
+            rows = pytesseract.image_to_data(
+                processed,
+                lang=self.lang,
+                output_type=pytesseract.Output.DICT,
+                timeout=60,
+            )
+            lines = {}
+            scores = []
+            for i, word in enumerate(rows["text"]):
+                if word.strip():
+                    key = tuple(
+                        rows[k][i] for k in ("block_num", "par_num", "line_num")
+                    )
+                    lines.setdefault(key, []).append(word)
+                    scores.append(float(rows["conf"][i]))
+            self.confidence = round(sum(scores) / len(scores), 1) if scores else None
+            return "\n".join(" ".join(line) for line in lines.values())
         except Exception as exc:
             logger.exception("OCR failed: %s", exc)
             return ""

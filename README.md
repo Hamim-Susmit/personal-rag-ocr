@@ -1,24 +1,38 @@
-# DocMind AI — Personal RAG & OCR
+# DocMind · Personal RAG and OCR
 
-Local-first document intelligence using Python, Streamlit, Tesseract, FAISS, SQLite and Ollama.
+Search a local collection, inspect the exact passages behind a response and correct scanned text. The Streamlit workspace is for one trusted operator. A separate FastAPI service supports isolated token-based accounts.
 
-See [application setup](personal-rag/README.md).
+## Start locally
 
-## Development status
+From the repository root with Docker Compose installed, run
 
-The existing application supports document extraction, incremental indexing and semantic retrieval. The development branch adds BM25, reciprocal rank fusion, a hybrid search selector and regression tests. These changes require CI and end-to-end validation before release.
+```sh
+cd personal-rag
+docker compose up --build -d
+docker compose exec ollama ollama pull llama3
+```
 
-## Privacy
+Open http://127.0.0.1:8501 and use **Library → Save and refresh index**. Try a text file containing “Invoice 58321 is due 2027-03-15.” In **Search & chat**, find 58321 or ask when invoice 58321 is due. Expand Evidence to inspect each numbered passage. Citation checks validate the number range only. Review claims against the evidence.
 
-This application is currently a single-user local prototype, not a secure multi-tenant service. Do not expose it publicly or upload confidential documents to the repository. Keep raw documents, indexes, credentials and model caches outside Git. Use synthetic test data. Repository privacy alone does not secure a deployed application.
+Keyword search works without Ollama. For semantic search set EMBEDDING_ALLOW_DOWNLOAD=1 in the Compose environment before startup and refresh the index. This allows the MiniLM model download. With no compatible model the workspace shows a keyword fallback. Hybrid search combines BM25 and cosine rankings. The 0.3 similarity cutoff is a heuristic. No accuracy or latency target is certified.
 
-## Roadmap
+Use OCR_LANG=eng+ben or eng+spa before indexing for multilingual Tesseract. Existing unchanged files skip extraction. The confidence field averages recognized word scores. Corrections change indexed passages, leave originals intact and reset when the source changes. Export masks email addresses only. Categories, tasks, connections and ISO dates use simple rules. Selected analysis tasks accept up to three documents with twelve passages each and are subject to the model context window.
 
-- [ ] Secure document uploads, metadata, tags, preview and deletion
-- [ ] OCR confidence, multilingual OCR, handwriting and table extraction
-- [ ] Reranking, grounded citations, abstention and retrieval benchmarks
-- [ ] FastAPI, authentication, user isolation and PostgreSQL/pgvector
-- [ ] Optional Google Drive and Gmail import with explicit consent
-- [ ] Document classification, entity extraction and knowledge graph
-- [ ] Analytics, audit logs, retention and deployment hardening
-- [ ] End-to-end and security testing
+## Optional API
+
+Install Python 3.11, Tesseract and the dependencies from personal-rag. Run the following from that directory in a private shell.
+
+```sh
+python -m pip install -r requirements.txt
+export OLLAMA_BASE_URL=http://127.0.0.1:11434
+export DOCMIND_USERS="$(python -c 'import json,secrets; print(json.dumps({"owner":secrets.token_urlsafe(32)}))')"
+python -m uvicorn app.api:app --host 127.0.0.1 --port 8000
+```
+
+Use a bearer token from DOCMIND_USERS with the interactive docs at http://127.0.0.1:8000/docs. Supply a stable secret map via a local secret manager for repeat use. Each lowercase account ID has its own directory under data/accounts. Streamlit uses a separate collection. Run one API worker. Never expose either service to the public internet.
+
+## Verification and privacy
+
+Run `python -m pytest -q` from personal-rag. Tests generate synthetic fixtures, use real Tesseract and mock model answers. Use only trusted files. Upload limits and extension checks do not sandbox parsers. Data, annotations, chat excerpts and indexes are plaintext. Use encrypted storage. Stop services before backing up or restoring the entire data directory. Removing an unchanged app upload deletes its source and clears all chat history for that library. Manually removed files require a refresh and separate history clearing.
+
+This is a local application. Google sync and sign-in, cloud AI, learned classification, handwriting models, advanced form extraction, graph retrieval, PostgreSQL, production access controls and managed deployment remain outside this build.

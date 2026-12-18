@@ -29,7 +29,7 @@ class Indexer:
         root_path = root_path.resolve(strict=True)
         if not root_path.is_dir():
             raise NotADirectoryError(root_path)
-        files = [p for p in root_path.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES]
+        files = [p for p in root_path.rglob("*") if not p.is_symlink() and p.resolve().is_relative_to(root_path) and p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES]
         current_paths = {str(p.resolve()) for p in files}
 
         skipped = 0

@@ -18,7 +18,7 @@ logger = get_logger(__name__)
 
 
 SUPPORTED_SUFFIXES = {
-    ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".html", ".htm", ".epub"
+    ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".pptx", ".xlsx", ".csv", ".txt", ".md", ".html", ".htm", ".epub"
 }
 
 
@@ -34,7 +34,7 @@ def extract_file(path: Path, doc_id: str, ocr: OCRProcessor, ocr_min_chars_thres
         return extract_pptx(path, doc_id)
     if suffix == ".xlsx":
         return extract_xlsx(path, doc_id)
-    if suffix in {".txt", ".md"}:
+    if suffix in {".csv", ".txt", ".md"}:
         return extract_text_like(path, doc_id)
     if suffix in {".html", ".htm"}:
         return extract_html(path, doc_id)
