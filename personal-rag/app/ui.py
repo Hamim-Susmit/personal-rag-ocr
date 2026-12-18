@@ -46,6 +46,7 @@ with index_tab:
 with chat_tab:
     st.subheader("Ask questions")
     question = st.text_area("Question")
+    mode = st.radio("Retrieval mode", ["Hybrid", "Semantic"], horizontal=True)
     if st.button("Ask"):
         if not question.strip():
             st.warning("Please enter a question.")
@@ -54,7 +55,8 @@ with chat_tab:
             metadata_store = MetadataStore(settings.sqlite_path)
             vector_store = VectorStore(settings.index_dir, dim=settings.embedding_dim)
             retriever = Retriever(embedder, vector_store, metadata_store)
-            chunks = retriever.retrieve(question, settings.top_k)
+            chunks = (retriever.retrieve_hybrid(question, settings.top_k)
+                      if mode == "Hybrid" else retriever.retrieve(question, settings.top_k))
             if not chunks:
                 answer = "I don’t have enough information in the indexed documents."
             else:
