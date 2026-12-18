@@ -139,6 +139,26 @@ class Library:
             self.event("correct", chunk)
         self.refresh()
 
+    def scan_pdf(self, doc):
+        from PIL import Image
+        from rag.extractors.ocr import OCRProcessor
+
+        row = self.db.execute(
+            "SELECT file_path FROM documents WHERE doc_id=?", (doc,)
+        ).fetchone()
+        if not row:
+            raise ValueError("Unknown document")
+        path = Path(row[0])
+        if path.suffix.lower() not in {
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+        } or not path.resolve().is_relative_to(self.s.docs_dir.resolve()):
+            raise ValueError("Select a scan from this workspace")
+        with Image.open(path) as image:
+            return OCRProcessor(lang=self.s.ocr_lang).searchable_pdf(image)
+
     def remove(self, doc):
         row = self.db.execute(
             "SELECT file_path,file_hash FROM documents WHERE doc_id=?", (doc,)
@@ -197,11 +217,23 @@ class Library:
                         i for i, _ in reciprocal_rank_fusion(semantic, lexical[: k * 4])
                     ]
                 )
-                label = mode
+                label = "Hybrid" if mode == "Rerank" else mode
             else:
                 label = (
                     "Keyword (load the embedding model and reindex for semantic search)"
                 )
+        if mode == "Rerank" and ranked:
+            import os
+
+            path = os.environ.get("RERANKER_DIR")
+            if not path or not Path(path).is_dir():
+                raise ValueError("Set RERANKER_DIR to a local cross-encoder directory")
+            from sentence_transformers import CrossEncoder
+
+            candidates = ranked[: 4 * k]
+            scores = CrossEncoder(path).predict([(q, corpus[i]) for i in candidates])
+            ranked = [i for _, i in sorted(zip(scores, candidates), reverse=True)]
+            label = "Cross-encoder over " + label
         return self.store.get_chunks_by_ids(ranked[:k]), label
 
     def ask(self, q, mode="Hybrid", docs=(), task="Answer"):

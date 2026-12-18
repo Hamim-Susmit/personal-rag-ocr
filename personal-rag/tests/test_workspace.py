@@ -55,6 +55,10 @@ def test_scan(settings):
         lib.upload("scan.png", png)
         assert lib.refresh()["reindexed"] == 1
         assert lib.search("58321")[0]
+        with fitz.open(
+            stream=lib.scan_pdf(lib.catalog()[0]["doc_id"]), filetype="pdf"
+        ) as out:
+            assert "58321" in out[0].get_text()
         r = lib.preview(lib.catalog()[0]["doc_id"])[0]
         assert json.loads(r["metadata_json"])["confidence"] > 0
 
@@ -92,3 +96,15 @@ def test_ui(settings, monkeypatch):
     for page in ["Search & chat", "Connections", "Activity"]:
         ui.sidebar.radio[0].set_value(page).run()
         assert not ui.exception
+
+
+def test_metrics():
+    from scripts.evaluate import score
+
+    metrics = score(
+        dict(reference="abc", prediction="ab", relevant=["b"], retrieved=["a", "b"])
+    )
+    assert metrics["cer"] == pytest.approx(1 / 3)
+    assert metrics["wer"] == metrics["recall"] == 1
+    assert metrics["reciprocal_rank"] == 0.5
+    assert 0 < metrics["ndcg"] < 1

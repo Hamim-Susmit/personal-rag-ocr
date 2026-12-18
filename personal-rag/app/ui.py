@@ -87,6 +87,15 @@ def render(lib):
             EMAIL.sub("[email]", content),
             "masked.txt",
         )
+        if name(doc).lower().endswith((".jpg", ".jpeg", ".png", ".webp")) and st.button(
+            "Build searchable PDF from original scan"
+        ):
+            st.download_button(
+                "Download searchable scan",
+                lib.scan_pdf(doc),
+                "scan.pdf",
+                "application/pdf",
+            )
         i = st.selectbox(
             "Preview passage",
             range(len(rows)),
@@ -125,7 +134,7 @@ def render(lib):
             format_func=name,
             max_selections=3,
         )
-        mode = st.radio("Retrieval", ["Hybrid", "Semantic", "Keyword"])
+        mode = st.radio("Retrieval", ["Hybrid", "Semantic", "Keyword", "Rerank"])
         task = st.selectbox(
             "Task",
             [

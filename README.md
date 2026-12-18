@@ -36,3 +36,13 @@ Use a bearer token from DOCMIND_USERS with the interactive docs at http://127.0.
 Run `python -m pytest -q` from personal-rag. Tests generate synthetic fixtures, use real Tesseract and mock model answers. Use only trusted files. Upload limits and extension checks do not sandbox parsers. Data, annotations, chat excerpts and indexes are plaintext. Use encrypted storage. Stop services before backing up or restoring the entire data directory. Removing an unchanged app upload deletes its source and clears all chat history for that library. Manually removed files require a refresh and separate history clearing.
 
 This is a local application. Google sync and sign-in, cloud AI, learned classification, handwriting models, advanced form extraction, graph retrieval, PostgreSQL, production access controls and managed deployment remain outside this build.
+
+## Evaluation and optional models
+
+For an image upload, choose Build searchable PDF to export a fresh Tesseract text layer. The export uses the original image, without passage edits or masking. For optional cross-encoder reranking, point RERANKER_DIR at a trusted local single-score Sentence Transformers cross-encoder directory and select Rerank. The model is loaded per query.
+
+Run `python -m scripts.evaluate records.jsonl` inside personal-rag to compute macro-average character and word error rates, Recall@10, MRR@10 and nDCG@10. Each line should look like the synthetic example below. Use held-out labeled records for real performance estimates.
+
+```json
+{"reference":"Invoice 58321","prediction":"Invoice 58321","relevant":["invoice"],"retrieved":["receipt","invoice"]}
+```

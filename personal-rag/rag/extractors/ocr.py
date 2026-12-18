@@ -60,3 +60,8 @@ class OCRProcessor:
         except Exception as exc:
             logger.exception("Unable to load image bytes for OCR: %s", exc)
             return ""
+
+    def searchable_pdf(self, image: Image.Image) -> bytes:
+        return pytesseract.image_to_pdf_or_hocr(
+            self.preprocess(image), extension="pdf", lang=self.lang, timeout=60
+        )
