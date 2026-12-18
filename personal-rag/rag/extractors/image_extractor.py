@@ -18,6 +18,6 @@ def extract_image(path: Path, doc_id: str, ocr: OCRProcessor) -> list[Page]:
             page_number=None,
             locator=path.name,
             text=text,
-            extra_metadata={"type": "image"},
+            extra_metadata={"type": "image", "confidence": ocr.confidence},
         )
     ]

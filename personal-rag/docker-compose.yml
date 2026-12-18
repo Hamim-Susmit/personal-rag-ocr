@@ -2,7 +2,7 @@ services:
   ollama:
     image: ollama/ollama
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama:/root/.ollama
     healthcheck:
@@ -14,10 +14,12 @@ services:
   rag:
     build: .
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
       OLLAMA_MODEL: llama3
+      OCR_LANG: ${OCR_LANG:-eng}
+      EMBEDDING_ALLOW_DOWNLOAD: ${EMBEDDING_ALLOW_DOWNLOAD:-0}
       DOCS_DIR: /data/raw_docs
       INDEX_DIR: /data/index
       SQLITE_PATH: /data/metadata.db

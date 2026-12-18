@@ -15,3 +15,7 @@ personal-rag/**/__pycache__/
 docker-compose.override.yml
 personal-rag/data/metadata.db
 *.db
+
+personal-rag/data/**
+.env.*
+.streamlit/secrets.toml

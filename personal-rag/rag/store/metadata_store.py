@@ -50,7 +50,7 @@ class MetadataStore:
     def list_documents(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT doc_id, file_path FROM documents").fetchall()
 
-    def upsert_document(self, doc_id: str, file_path: str, file_name: str, file_hash: str) -> None:
+    def upsert_document(self, doc_id: str, file_path: str, file_name: str, file_hash: str, *, commit: bool = True) -> None:
         self.conn.execute(
             """
             INSERT INTO documents(doc_id, file_path, file_name, file_hash)
@@ -63,18 +63,20 @@ class MetadataStore:
             """,
             (doc_id, file_path, file_name, file_hash),
         )
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
 
-    def delete_doc_chunks(self, doc_id: str) -> None:
+    def delete_doc_chunks(self, doc_id: str, *, commit: bool = True) -> None:
         self.conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
 
     def delete_document(self, doc_id: str) -> None:
         self.conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
         self.conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
         self.conn.commit()
 
-    def insert_chunks(self, chunks: list[Chunk]) -> None:
+    def insert_chunks(self, chunks: list[Chunk], *, commit: bool = True) -> None:
         self.conn.executemany(
             "INSERT INTO chunks(chunk_id, doc_id, file_name, chunk_index, locator, text, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
@@ -82,7 +84,8 @@ class MetadataStore:
                 for c in chunks
             ],
         )
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
 
     def all_chunks(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT chunk_id, text FROM chunks ORDER BY rowid ASC").fetchall()

@@ -5,7 +5,6 @@ import os
 import re
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
 from rag.core.logging import get_logger
 
@@ -21,6 +20,7 @@ class Embedder:
         allow_download = os.getenv("EMBEDDING_ALLOW_DOWNLOAD", "0") == "1"
 
         try:
+            from sentence_transformers import SentenceTransformer
             self.model = SentenceTransformer(model_name, local_files_only=not allow_download)
             model_dim = self.model.get_sentence_embedding_dimension()
             if model_dim != self.dim:

@@ -47,8 +47,8 @@ Run locally:
 ```bash
 export OLLAMA_BASE_URL=http://localhost:11434
 export OLLAMA_MODEL=llama3
-python scripts/build_index.py
-streamlit run app/ui.py
+python -m scripts.build_index
+python -m streamlit run app/ui.py --server.address 127.0.0.1
 ```
 
 ## Section 4: Host Ollama Mode

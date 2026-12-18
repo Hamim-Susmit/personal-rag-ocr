@@ -8,7 +8,9 @@ from rag.core.models import Page
 from rag.extractors.ocr import OCRProcessor
 
 
-def extract_pdf(path: Path, doc_id: str, ocr: OCRProcessor, ocr_min_chars_threshold: int) -> list[Page]:
+def extract_pdf(
+    path: Path, doc_id: str, ocr: OCRProcessor, ocr_min_chars_threshold: int
+) -> list[Page]:
     pages: list[Page] = []
     with fitz.open(path) as pdf:
         for idx, page in enumerate(pdf, start=1):
@@ -16,7 +18,13 @@ def extract_pdf(path: Path, doc_id: str, ocr: OCRProcessor, ocr_min_chars_thresh
             text = native_text
             used_ocr = False
             if len(native_text) < ocr_min_chars_threshold:
-                pix = page.get_pixmap(dpi=240)
+                pix = page.get_pixmap(
+                    dpi=min(
+                        240,
+                        max(1, int(240000 / max(page.rect.width, page.rect.height))),
+                    ),
+                    colorspace=fitz.csRGB,
+                )
                 image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 ocr_text = ocr.image_to_text(image)
                 if ocr_text:
@@ -30,7 +38,11 @@ def extract_pdf(path: Path, doc_id: str, ocr: OCRProcessor, ocr_min_chars_thresh
                     page_number=idx,
                     locator=f"p.{idx}",
                     text=text,
-                    extra_metadata={"type": "pdf", "ocr_used": used_ocr},
+                    extra_metadata={
+                        "type": "pdf",
+                        "ocr_used": used_ocr,
+                        "confidence": ocr.confidence if used_ocr else None,
+                    },
                 )
             )
     return pages
