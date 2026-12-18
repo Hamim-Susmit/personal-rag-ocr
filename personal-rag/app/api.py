@@ -13,6 +13,24 @@ from rag.workspace import Library
 
 app = FastAPI(title="DocMind")
 lock = Lock()
+from collections import defaultdict, deque
+from time import monotonic
+
+requests_by_user = defaultdict(deque)
+quota_lock = Lock()
+
+
+def check_quota(user):
+    with quota_lock:
+        now = monotonic()
+        calls = requests_by_user[user]
+        while calls and calls[0] <= now - 60:
+            calls.popleft()
+        if len(calls) >= int(os.getenv("DOCMIND_REQUESTS_PER_MINUTE", "60")):
+            raise HTTPException(
+                429, "Request limit reached", headers={"Retry-After": "60"}
+            )
+        calls.append(now)
 
 
 def account(auth: HTTPAuthorizationCredentials = Depends(HTTPBearer())):
@@ -22,6 +40,7 @@ def account(auth: HTTPAuthorizationCredentials = Depends(HTTPBearer())):
             and len(key) >= 32
             and secrets.compare_digest(key.encode(), auth.credentials.encode())
         ):
+            check_quota(user)
             root = Path(os.getenv("DOCMIND_HOME", "data/accounts")) / user
             return Settings(
                 docs_dir=root / "docs",

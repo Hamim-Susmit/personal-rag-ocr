@@ -48,3 +48,11 @@ Alternatively set DOCMIND_PG to a dedicated PostgreSQL connection URI with pgvec
 ## Verification
 
 Run `python -m pytest -q`. TEST_PG enables integration tests against a disposable pgvector database. The tests use simulated Google and generation services, with no live credentials. They do not measure handwriting accuracy, model quality or production readiness.
+
+## Local controls
+
+Set DOCMIND_REQUESTS_PER_MINUTE for the per-account FastAPI sliding window (default 60 in one process). Set DOCMIND_HISTORY_DAYS to a positive integer to prune old chat and event records on workspace open. Zero retains them until cleared. Passage correction versions are displayed beside the original. Re-extracting or deleting a document removes its indexed passage history on refresh.
+
+## Private host deployment
+
+The optional owner profile keeps the existing loopback binding. Set DOCMIND_GOOGLE_OWNER and DOCMIND_SECRETS (an absolute path to the configured secrets.toml). Place optional local models in models/trocr and models/reranker. Run `docker compose -f docker-compose.yml -f compose.owner.yml up --build -d`. Add `-f compose.pg.yml` before `up` to add pgvector. Use a private SSH tunnel to the host's loopback port 8501 and the registered localhost redirect. The profile requires login, defaults to 30-day chat and event retention and mounts the secrets file read-only. Verify the signed-out screen before adding documents. This configuration does not provision a cloud account, DNS or a public endpoint.

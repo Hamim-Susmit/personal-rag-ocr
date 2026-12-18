@@ -1,0 +1,29 @@
+services:
+  rag:
+    restart: unless-stopped
+    environment:
+      DOCMIND_GOOGLE_OWNER: ${DOCMIND_GOOGLE_OWNER:?Set the allowed Google email}
+      DOCMIND_HISTORY_DAYS: ${DOCMIND_HISTORY_DAYS:-30}
+      DOCMIND_REQUIRE_LOGIN: "1"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      STREAMLIT_SERVER_MAX_UPLOAD_SIZE: "25"
+      STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "true"
+      STREAMLIT_SERVER_ENABLE_CORS: "true"
+      TROCR_DIR: /models/trocr
+      RERANKER_DIR: /models/reranker
+    volumes:
+      - type: bind
+        source: ${DOCMIND_SECRETS:?Set absolute path to secrets.toml}
+        target: /app/.streamlit/secrets.toml
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./models:/models:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      retries: 3
+  ollama:
+    restart: unless-stopped

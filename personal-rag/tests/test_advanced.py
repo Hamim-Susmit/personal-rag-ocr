@@ -117,3 +117,86 @@ def test_pg(tmp_path, monkeypatch):
     ]
     replace(a, [], [])
     assert search(a, np.array([1.0, 0.0]), ["a"], 3) == []
+
+
+def test_login_gate(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("DOCMIND_GOOGLE_OWNER", "owner@example.org")
+    ui = AppTest.from_file(str(Path("app/ui.py").resolve())).run()
+    assert not ui.exception
+    assert [b.label for b in ui.button] == ["Sign in with Google"]
+    assert (
+        not ui.file_uploader
+        if hasattr(ui, "file_uploader")
+        else not ui.get("file_uploader")
+    )
+
+
+def test_form(tmp_path):
+    import fitz
+    from rag.extractors.pdf_extractor import extract_pdf
+    from rag.extractors.ocr import OCRProcessor
+
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        widget = fitz.Widget()
+        widget.field_name = "Contract"
+        widget.field_type = fitz.PDF_WIDGET_TYPE_TEXT
+        widget.field_value = "AGR-993"
+        widget.rect = fitz.Rect(10, 10, 200, 40)
+        page.add_widget(widget)
+        pdf.save(tmp_path / "form.pdf")
+    p = extract_pdf(tmp_path / "form.pdf", "test", OCRProcessor(), 0)[0]
+    assert p.extra_metadata["fields"]["Contract"] == "AGR-993"
+
+
+def test_quota(monkeypatch):
+    from app.api import check_quota
+    from fastapi import HTTPException
+
+    monkeypatch.setenv("DOCMIND_REQUESTS_PER_MINUTE", "1")
+    check_quota("limited")
+    with pytest.raises(HTTPException) as exc:
+        check_quota("limited")
+    assert exc.value.status_code == 429
+    check_quota("separate")
+
+
+def test_retention(tmp_path, monkeypatch):
+    s = settings(tmp_path)
+    with closing(Library(s)) as lib:
+        with lib.db:
+            lib.db.execute(
+                "INSERT INTO history(created,question) VALUES('2001-01-01','old')"
+            )
+        lib.upload("x.txt", b"first")
+        lib.refresh()
+        doc = lib.catalog()[0]["doc_id"]
+        chunk = lib.preview(doc)[0]["chunk_id"]
+        lib.correct(chunk, "second")
+        lib.correct(chunk, "third")
+        assert [
+            r[0] for r in lib.db.execute("SELECT body FROM revisions ORDER BY rowid")
+        ] == ["first", "second"]
+        with lib.db:
+            lib.db.execute(
+                "INSERT INTO history(created,question) VALUES('2001-01-01','old')"
+            )
+    monkeypatch.setenv("DOCMIND_HISTORY_DAYS", "7")
+    with closing(Library(s)) as lib:
+        assert not lib.db.execute("SELECT * FROM history").fetchall()
+        lib.remove(doc)
+        assert not lib.db.execute("SELECT * FROM revisions").fetchall()
+
+
+def test_owner_profile_fails_closed(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("DOCMIND_REQUIRE_LOGIN", "1")
+    monkeypatch.delenv("DOCMIND_GOOGLE_OWNER", raising=False)
+    ui = AppTest.from_file(str(Path("app/ui.py").resolve())).run()
+    assert not ui.exception and ui.error
+    assert not ui.get("file_uploader")

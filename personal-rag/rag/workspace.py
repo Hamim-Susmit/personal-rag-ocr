@@ -52,8 +52,18 @@ class Library:
         CREATE TABLE IF NOT EXISTS edits(chunk_id TEXT PRIMARY KEY,original TEXT);
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,created DEFAULT CURRENT_TIMESTAMP, question TEXT,answer TEXT,sources TEXT,elapsed REAL);
         CREATE TABLE IF NOT EXISTS events(created DEFAULT CURRENT_TIMESTAMP,action TEXT,detail TEXT);
+        CREATE TABLE IF NOT EXISTS revisions(chunk_id TEXT,created DEFAULT CURRENT_TIMESTAMP,body TEXT);
         CREATE TABLE IF NOT EXISTS encoder(mode TEXT);
         """)
+
+        days = int(os.getenv("DOCMIND_HISTORY_DAYS", "0"))
+        if days > 0:
+            with self.db:
+                for table in ("events", "history"):
+                    self.db.execute(
+                        f"DELETE FROM {table} WHERE created < datetime('now',?)",
+                        (f"-{days} days",),
+                    )
 
     def close(self):
         self.store.close()
@@ -89,6 +99,9 @@ class Library:
                 )
                 self.db.execute(
                     "DELETE FROM edits WHERE chunk_id NOT IN (SELECT chunk_id FROM chunks)"
+                )
+                self.db.execute(
+                    "DELETE FROM revisions WHERE chunk_id NOT IN (SELECT chunk_id FROM chunks)"
                 )
                 self.event("index", result)
             return result
@@ -128,6 +141,10 @@ class Library:
         with self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO edits SELECT chunk_id,text FROM chunks WHERE chunk_id=?",
+                (chunk,),
+            )
+            self.db.execute(
+                "INSERT INTO revisions(chunk_id,body) SELECT chunk_id,text FROM chunks WHERE chunk_id=?",
                 (chunk,),
             )
             if not self.db.execute(

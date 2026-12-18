@@ -10,8 +10,11 @@ from rag.workspace import Library, describe, EMAIL
 
 st.set_page_config(page_title="DocMind · Personal library", layout="wide")
 owner = os.getenv("DOCMIND_GOOGLE_OWNER", "").strip().casefold()
+if os.getenv("DOCMIND_REQUIRE_LOGIN") == "1" and not owner:
+    st.error("Google owner configuration required")
+    st.stop()
 if owner:
-    if not st.user.is_logged_in:
+    if not st.user.get("is_logged_in", False):
         if st.button("Sign in with Google"):
             st.login()
         st.stop()
@@ -162,7 +165,15 @@ def render(lib):
             "SELECT original FROM edits WHERE chunk_id=?", (r["chunk_id"],)
         ).fetchone()
         if old:
-            st.code(old[0], language=None)
+            with st.expander("Previous passage versions"):
+                for version in lib.db.execute(
+                    "SELECT created,body FROM revisions WHERE chunk_id=? ORDER BY rowid DESC",
+                    (r["chunk_id"],),
+                ):
+                    st.caption(version[0] + " UTC")
+                    st.code(version[1], language=None)
+                st.caption("Original extraction")
+                st.code(old[0], language=None)
         value = st.text_area(
             "Indexed text",
             r["text"],
