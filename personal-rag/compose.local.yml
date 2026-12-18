@@ -1,0 +1,39 @@
+name: docmind-local
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+      - "127.0.0.1:8765:8765"
+    environment:
+      DOCMIND_ACCOUNTS: /accounts
+      DOCMIND_CALLBACK_BIND: 0.0.0.0
+      DOCS_DIR: /library/raw_docs
+      INDEX_DIR: /library/index
+      SQLITE_PATH: /library/metadata.db
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: llama3
+      EMBEDDING_ALLOW_DOWNLOAD: "1"
+      HF_HOME: /models
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      STREAMLIT_SERVER_MAX_UPLOAD_SIZE: "25"
+    volumes:
+      - accounts:/accounts
+      - library:/library
+      - embeddings:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    depends_on:
+      - ollama
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - llm:/root/.ollama
+volumes:
+  library:
+  accounts:
+  embeddings:
+  llm:

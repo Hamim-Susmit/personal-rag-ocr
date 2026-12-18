@@ -2,7 +2,25 @@
 
 Search a local collection, inspect the exact passages behind a response and correct scanned text. The Streamlit workspace is for one trusted operator. A separate FastAPI service supports isolated token-based accounts.
 
-## Start locally
+## Download and start
+
+[Download DocMind ZIP](https://github.com/Hamim-Susmit/personal-rag-ocr/archive/refs/heads/main.zip) · [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+
+1. Install and start Docker Desktop with Linux containers, or Docker Engine with current Compose v2 on Linux. Extract the ZIP completely. No separate Python installation is needed.
+2. Windows users double-click **Start.cmd**. On macOS or Linux open a terminal in the extracted folder and run `sh Start.command`. The first build downloads dependencies. Allow several GB of free disk space.
+3. Open [DocMind on this computer](http://127.0.0.1:8501). Answer Y in the terminal to download the optional llama3 chat model. You can run Start again to install it later. First indexing attempts to download the MiniLM embedding model.
+4. Open **Connected accounts**. Choose Drive or Gmail, upload your own Desktop OAuth client JSON, click **Start connection**, then **Continue to Google**. Complete consent within three minutes in the browser on this computer. Confirm your email, select a trusted folder or label and click **Import from selection**. Repeat for the second service. No account is required for local uploads.
+5. Use **Stop.cmd** or `sh Stop.command` to shut down. Start again after extracting a newer ZIP. The local launcher uses the same named Docker volumes across updates, separate from the advanced setup below.
+
+### Google setup and privacy
+
+Each user currently needs a [Google Cloud project](https://console.cloud.google.com/) with the desired APIs enabled, an OAuth audience configured and a **Desktop app** client JSON. Add your own Google email as a test user if applicable. A web client for owner login is a different credential. Google or your organization may restrict these scopes or require renewed consent.
+
+The signed-in connection is for imports. It does not lock the local interface. Use this launcher on a trusted, single-user computer. Anyone with local access to the app or Docker can use the connected accounts. Ports 8501 and 8765 are bound to loopback. Keep both available and use a local Docker engine. Data and reusable Google credentials persist unencrypted in separate Docker volumes. Never share the volumes. Use **Disconnect** to forget a local token and [Google permissions](https://myaccount.google.com/connections) to revoke access. Previously imported documents stay until removed. All accounts on one installation share one library.
+
+Read-only permissions cover the whole service. Only selected direct Drive files or matching Gmail attachments are imported, up to 25 MiB each. Native Google files and nested Drive folders are skipped. Repeat the import to pick up new items. Closing the browser does not stop the containers. Do not use `down -v` unless you intend to erase the volumes.
+
+## Alternative developer setup
 
 From the repository root with Docker Compose installed, run
 
