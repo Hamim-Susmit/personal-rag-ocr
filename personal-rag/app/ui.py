@@ -28,7 +28,15 @@ if owner:
         st.stop()
 st.sidebar.title("DocMind")
 view = st.sidebar.radio(
-    "Workspace", ["Library", "Search & chat", "Connections", "Activity", "Intelligence"]
+    "Workspace",
+    [
+        "Library",
+        "Search & chat",
+        "Connections",
+        "Activity",
+        "Intelligence",
+        "Connected accounts",
+    ],
 )
 st.sidebar.caption("Single-user workspace · Local storage")
 s = get_settings()
@@ -47,6 +55,10 @@ def render(lib):
         return docs[i]["file_name"]
 
     st.title(view)
+    if view == "Connected accounts":
+        from app.accounts_ui import render_accounts
+
+        return render_accounts(lib)
     if view == "Intelligence":
         from rag.intelligence import classify, clusters, transcribe
 

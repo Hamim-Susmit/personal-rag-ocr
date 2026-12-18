@@ -1,7 +1,7 @@
 name: DocMind validation
 on:
   push:
-    branches: [feature/advanced-workspace]
+    branches: [feature/local-download]
   pull_request:
     branches: [main]
 concurrency:
@@ -33,6 +33,22 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install pytest
       - run: python -m pytest -q tests/test_chunking_restoration.py tests/test_hybrid.py tests/test_uploads.py
-      - run: python -m pip install numpy==1.26.4 faiss-cpu==1.8.0.post1 PyMuPDF pytesseract Pillow python-docx python-pptx openpyxl beautifulsoup4 ebooklib requests streamlit==1.50.0 pyarrow==18.1.0 pandas==2.2.3 fastapi python-multipart httpx "psycopg[binary]>=3.2,<4" "scikit-learn>=1.5,<1.8"
+      - run: python -m pip install numpy==1.26.4 faiss-cpu==1.8.0.post1 PyMuPDF pytesseract Pillow python-docx python-pptx openpyxl beautifulsoup4 ebooklib requests streamlit==1.50.0 pyarrow==18.1.0 pandas==2.2.3 fastapi python-multipart httpx google-auth-oauthlib "psycopg[binary]>=3.2,<4" "scikit-learn>=1.5,<1.8"
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: python -m pytest -q
+      - run: docker compose -f compose.local.yml config --quiet
+      - run: sh -n ../Start.command && sh -n ../Stop.command
+  local-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start from the download with no secrets
+        run: sh Start.command </dev/null
+      - name: Verify the app, including account screen imports
+        working-directory: personal-rag
+        run: |
+          curl -fsS http://127.0.0.1:8501/_stcore/health
+          docker compose -f compose.local.yml exec -T app python -c 'import app.accounts_ui, rag.workspace'
+      - if: always()
+        run: sh Stop.command

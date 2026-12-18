@@ -88,7 +88,14 @@ def candidates(http, source, selection):
                 )
 
 
-def sync(lib, http, source, selection):
+def sync(lib, http, source, selection, account=None):
+    from hashlib import sha256
+
+    namespace = (
+        source
+        if not account
+        else source + ":" + sha256(account.casefold().encode()).hexdigest()
+    )
     lib.db.execute(
         "CREATE TABLE IF NOT EXISTS imports(source TEXT, remote TEXT,local TEXT, PRIMARY KEY(source,remote))"
     )
@@ -97,7 +104,7 @@ def sync(lib, http, source, selection):
         if not 0 < size <= MAX_BYTES or Path(name).suffix.lower() not in ALLOWED:
             continue
         if lib.db.execute(
-            "SELECT 1 FROM imports WHERE source=? AND remote=?", (source, key)
+            "SELECT 1 FROM imports WHERE source=? AND remote=?", (namespace, key)
         ).fetchone():
             continue
         if not inline:
@@ -118,7 +125,7 @@ def sync(lib, http, source, selection):
                 raise
             local = "duplicate"
         with lib.db:
-            lib.db.execute("INSERT INTO imports VALUES(?,?,?)", (source, key, local))
+            lib.db.execute("INSERT INTO imports VALUES(?,?,?)", (namespace, key, local))
         added += 1
     return {"processed": added, "index": lib.refresh()}
 
